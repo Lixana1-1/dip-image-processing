@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f2ec">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <title>Lumen &middot; Image Processing</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 3v18M3 12h18M6 6l12 12M18 6L6 18"></path>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Lumen</span>
+        <span class="brand-line">Digital Image Processing</span>
+      </span>
+    </a>
+    {% if token %}
+    <a class="button ghost small" href="{{ url_for('index') }}">New image</a>
+    {% endif %}
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="flash">
+          {% for m in messages %}<p>{{ m }}</p>{% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if token is none %}
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow rise d1">Image processing studio</p>
+        <h1 class="rise d2">Every filter,<br>written from scratch.</h1>
+        <p class="lede rise d3">
+          Upload a JPG or PNG, choose the result you need, and compare it with the original
+          side by side. Nineteen algorithms, all hand-written with NumPy.
+        </p>
+
+        <form class="dropzone rise d4" action="{{ url_for('upload') }}"
+              method="post" enctype="multipart/form-data">
+          <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png" required>
+          <label for="image" class="dropzone-body">
+            <span class="drop-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4"></path>
+                <path d="M7 9l5-5 5 5"></path>
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path>
+              </svg>
+            </span>
+            <span class="drop-title">Drop your image here</span>
+            <span class="drop-hint">JPG or PNG &middot; click to browse</span>
+            <span class="file-name" id="file_name"></span>
+          </label>
+          <button class="button gold" type="submit">Upload image</button>
+        </form>
+
+        <form class="sample" action="{{ url_for('sample') }}" method="post">
+          <span>No image at hand?</span>
+          <button type="submit" class="link">Use the sample sky photo</button>
+        </form>
+      </div>
+
+      <aside class="preview rise d3">
+        <figure class="preview-card">
+          <img src="{{ url_for('sample_preview') }}" alt="Sample sky photo">
+          <figcaption><span>sample.jpg</span><span>1600 &times; 1001</span></figcaption>
+        </figure>
+      </aside>
+    </section>
+
+    {% else %}
+    <section class="workspace">
+      <div class="stage rise d1">
+        <figure class="frame">
+          <figcaption><span class="dot"></span>Original</figcaption>
+          <div class="frame-image">
+            <img
+              src="{{ url_for('static', filename='uploads/' + token + '_original.png') }}?v={{ original_v }}"
+              alt="Original image">
+          </div>
+        </figure>
+        <figure class="frame result">
+          <figcaption><span class="dot gold"></span>Result</figcaption>
+          <div class="frame-image">
+            <img
+              src="{{ url_for('static', filename='uploads/' + token + '_current.png') }}?v={{ current_v }}"
+              alt="Result image">
+          </div>
+        </figure>
+      </div>
+
+      <div class="trail rise d2">
+        <span class="meta">{{ width }} &times; {{ height }} px</span>
+        <span class="trail-sep"></span>
+        {% if steps %}
+          <span class="trail-label">Applied</span>
+          <ol class="chips">
+            {% for s in steps %}<li>{{ s }}</li>{% endfor %}
+          </ol>
+        {% else %}
+          <span class="trail-label quiet">Nothing applied yet</span>
+        {% endif %}
+      </div>
+
+      <div class="panels">
+        <form class="panel rise d3" action="{{ url_for('apply') }}" method="post" id="apply_form">
+          <input type="hidden" name="token" value="{{ token }}">
+          <h2>Filter</h2>
+          <p class="panel-sub">Choose the result you need. The app picks the algorithm.</p>
+
+          <div class="field">
+            <label for="choice">What do you want to do?</label>
+            <div class="select-wrap">
+              <select id="choice" name="choice">
+                {% for group, items in groups %}
+                  <optgroup label="{{ group }}">
+                    {% for value, label in items %}
+                      <option value="{{ value }}"
+                        {% if value == selected %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </optgroup>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="sliders">
+            <div class="field">
+              <label for="threshold">Threshold <span class="value" id="threshold_v">128</span></label>
+              <input type="range" id="threshold" name="threshold" min="0" max="255" value="128">
+            </div>
+            <div class="field">
+              <label for="gamma">Gamma <span class="value" id="gamma_v">0.50</span></label>
+              <input type="range" id="gamma" name="gamma" min="0.05" max="5" step="0.05" value="0.5">
+            </div>
+            <div class="field">
+              <label for="bias">Brightness bias <span class="value" id="bias_v">40</span></label>
+              <input type="range" id="bias" name="bias" min="-255" max="255" value="40">
+            </div>
+            <div class="field">
+              <label for="size">Kernel size</label>
+              <div class="select-wrap small">
+                <select id="size" name="size">
+                  <option value="3" selected>3 &times; 3</option>
+                  <option value="5">5 &times; 5</option>
+                  <option value="7">7 &times; 7</option>
+                  <option value="9">9 &times; 9</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="cutoff">Frequency cutoff <span class="value" id="cutoff_v">30</span></label>
+              <input type="range" id="cutoff" name="cutoff" min="2" max="200" value="30">
+            </div>
+            <div class="field">
+              <label for="segments">Segments (KNN) <span class="value" id="segments_v">4</span></label>
+              <input type="range" id="segments" name="segments" min="2" max="8" value="4">
+            </div>
+          </div>
+
+          <button class="button gold wide" type="submit" id="apply_button">Apply filter</button>
+        </form>
+
+        <div class="side">
+          <form class="panel rise d4" action="{{ url_for('noise') }}" method="post">
+            <input type="hidden" name="token" value="{{ token }}">
+            <h2>Noise</h2>
+            <p class="panel-sub">Add salt &amp; pepper, then remove it with a filter.</p>
+            <div class="field">
+              <label for="amount">Amount <span class="value" id="amount_v">5%</span></label>
+              <input type="range" id="amount" name="amount" min="0.01" max="0.3" step="0.01" value="0.05">
+            </div>
+            <button class="button soft wide" type="submit">Add salt &amp; pepper</button>
+          </form>
+
+          <form class="panel rise d5" action="{{ url_for('reset') }}" method="post">
+            <input type="hidden" name="token" value="{{ token }}">
+            <h2>Session</h2>
+            <p class="panel-sub">Download the result, or start again from the original.</p>
+            <a class="button gold wide" href="{{ url_for('download', token=token) }}">Download result</a>
+            <button class="button quiet wide" type="submit">Back to original</button>
+          </form>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer>
+    <span>Sample photo: Babak Farrokhi, CC BY 2.0</span>
+  </footer>
+
+  <script>
+    var form = document.querySelector(".dropzone");
+    var input = document.getElementById("image");
+    var fileName = document.getElementById("file_name");
+
+    if (input && fileName) {
+      input.addEventListener("change", function () {
+        fileName.textContent = input.files.length ? input.files[0].name : "";
+        form.classList.toggle("has-file", input.files.length > 0);
+      });
+      ["dragenter", "dragover"].forEach(function (name) {
+        form.addEventListener(name, function (e) {
+          e.preventDefault();
+          form.classList.add("dragging");
+        });
+      });
+      ["dragleave", "drop"].forEach(function (name) {
+        form.addEventListener(name, function (e) {
+          e.preventDefault();
+          form.classList.remove("dragging");
+        });
+      });
+    }
+
+    function fill(input) {
+      var min = Number(input.min);
+      var max = Number(input.max);
+      var p = ((Number(input.value) - min) / (max - min)) * 100;
+      input.style.setProperty("--p", p + "%");
+    }
+
+    function bind(id, format) {
+      var input = document.getElementById(id);
+      var out = document.getElementById(id + "_v");
+      if (!input) return;
+      fill(input);
+      input.addEventListener("input", function () {
+        if (out) out.textContent = format ? format(input.value) : input.value;
+        fill(input);
+      });
+    }
+
+    bind("threshold");
+    bind("gamma", function (v) { return Number(v).toFixed(2); });
+    bind("bias");
+    bind("cutoff");
+    bind("segments");
+    bind("amount", function (v) { return Math.round(Number(v) * 100) + "%"; });
+
+    var applyForm = document.getElementById("apply_form");
+    var applyButton = document.getElementById("apply_button");
+
+    if (applyForm && applyButton) {
+      applyForm.addEventListener("submit", function () {
+        applyButton.textContent = "Applying\u2026";
+        applyButton.classList.add("busy");
+        document.querySelector(".stage").classList.add("working");
+      });
+    }
+  </script>
+</body>
+</html>
